@@ -1,0 +1,39 @@
+name: build-ipa
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 取源码
+        env:
+          ZIP_URL: https://aka.doubaocdn.com/s/Qrc3TL7mI0
+        run: |
+          if [ ! -d M3U8DL-iOS ]; then
+            if [ -f M3U8DL-iOS.zip ]; then echo "用仓库里的 zip"; else
+              curl -fsSL --retry 3 -o M3U8DL-iOS.zip "$ZIP_URL" || { echo "下载失败：把 M3U8DL-iOS.zip 上传到仓库根目录再重跑" >&2; exit 1; }
+            fi
+            unzip -q -o M3U8DL-iOS.zip
+          fi
+          chmod +x M3U8DL-iOS/build_ipa.sh
+      - name: 编译
+        run: cd M3U8DL-iOS && ./build_ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M3U8DL-ipa
+          path: M3U8DL-iOS/dist/*.ipa
+          if-no-files-found: error
+      - name: 发布 Release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd M3U8DL-iOS
+          gh release create "build-${GITHUB_RUN_NUMBER}" dist/*.ipa \
+            --title "M3U8DL build ${GITHUB_RUN_NUMBER}" \
+            --notes "未签名 ipa：TrollStore 直装，或电脑自签。" \
+            --latest
